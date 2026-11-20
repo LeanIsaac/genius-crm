@@ -7,6 +7,7 @@ const landingService = require('../services/landingService')
  * /api/landings:
  *   get:
  *     summary: Listar todas las landing pages
+ *     description: Devuelve todas las landings con la cantidad de leads captados por cada una.
  *     tags: [Landings]
  *     responses:
  *       200:
@@ -31,16 +32,10 @@ router.get('/', (req, res, next) => {
  * /api/landings/client/{client}:
  *   get:
  *     summary: Listar las landing pages de un cliente
- *     description: Devuelve solo las landings del cliente indicado.
+ *     description: Devuelve solo las landings del cliente indicado. La comparación no distingue mayúsculas de minúsculas. Si el cliente no tiene landings devuelve una lista vacía.
  *     tags: [Landings]
  *     parameters:
- *       - in: path
- *         name: client
- *         required: true
- *         schema:
- *           type: string
- *         description: Nombre del cliente
- *         example: SuenoSimple
+ *       - $ref: '#/components/parameters/ClientName'
  *     responses:
  *       200:
  *         description: Lista de landings del cliente
@@ -50,10 +45,41 @@ router.get('/', (req, res, next) => {
  *               type: array
  *               items:
  *                 $ref: '#/components/schemas/Landing'
+ *       400:
+ *         $ref: '#/components/responses/BadRequest'
  */
 router.get('/client/:client', (req, res, next) => {
   try {
     res.json(landingService.getLandingsByClient(req.params.client))
+  } catch (err) {
+    next(err)
+  }
+})
+
+/**
+ * @swagger
+ * /api/landings/client/{client}/leads:
+ *   get:
+ *     summary: Listar los leads de un cliente
+ *     description: Devuelve los leads captados por todas las landings del cliente indicado. Cada lead incluye su landingId. La comparación del cliente no distingue mayúsculas de minúsculas. Si el cliente no tiene landings o leads devuelve una lista vacía.
+ *     tags: [Landings]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientName'
+ *     responses:
+ *       200:
+ *         description: Lista de leads del cliente
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Lead'
+ *       400:
+ *         $ref: '#/components/responses/BadRequest'
+ */
+router.get('/client/:client/leads', (req, res, next) => {
+  try {
+    res.json(landingService.getLeadsByClient(req.params.client))
   } catch (err) {
     next(err)
   }
@@ -66,11 +92,7 @@ router.get('/client/:client', (req, res, next) => {
  *     summary: Obtener una landing por ID
  *     tags: [Landings]
  *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: integer
+ *       - $ref: '#/components/parameters/LandingId'
  *     responses:
  *       200:
  *         description: Landing encontrada
@@ -78,12 +100,10 @@ router.get('/client/:client', (req, res, next) => {
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Landing'
+ *       400:
+ *         $ref: '#/components/responses/BadRequest'
  *       404:
- *         description: Landing no encontrada
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
+ *         $ref: '#/components/responses/NotFound'
  */
 router.get('/:id', (req, res, next) => {
   try {
@@ -98,6 +118,7 @@ router.get('/:id', (req, res, next) => {
  * /api/landings:
  *   post:
  *     summary: Crear una landing page desde un template
+ *     description: Crea una landing en estado draft. Se validan los campos obligatorios del template elegido (requiredFields). Los campos cuyo nombre termina en "Url" deben ser URLs http(s) válidas.
  *     tags: [Landings]
  *     requestBody:
  *       required: true
@@ -123,12 +144,16 @@ router.get('/:id', (req, res, next) => {
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Landing'
+ *       400:
+ *         $ref: '#/components/responses/BadRequest'
  *       404:
  *         description: Template no encontrado
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
+ *             example:
+ *               error: "Template not found: 99"
  */
 router.post('/', (req, res, next) => {
   try {
@@ -144,14 +169,10 @@ router.post('/', (req, res, next) => {
  * /api/landings/{id}/preview:
  *   get:
  *     summary: Renderizar la landing como HTML
- *     description: Retorna el HTML generado de la landing con los campos del cliente aplicados. Util para previsualizar antes de publicar.
+ *     description: Retorna el HTML generado de la landing con los campos del cliente aplicados (los valores se escapan). Los placeholders sin valor se reemplazan por texto vacío. Util para previsualizar antes de publicar.
  *     tags: [Landings]
  *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: integer
+ *       - $ref: '#/components/parameters/LandingId'
  *     responses:
  *       200:
  *         description: HTML renderizado
@@ -159,18 +180,15 @@ router.post('/', (req, res, next) => {
  *           text/html:
  *             schema:
  *               type: string
+ *       400:
+ *         $ref: '#/components/responses/BadRequest'
  *       404:
- *         description: Landing no encontrada
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
+ *         $ref: '#/components/responses/NotFound'
  */
 router.get('/:id/preview', (req, res, next) => {
   try {
     const html = landingService.getLandingPreview(req.params.id)
-    res.setHeader('Content-Type', 'text/html')
-    res.send(html)
+    res.type('html').send(html)
   } catch (err) {
     next(err)
   }
@@ -183,11 +201,7 @@ router.get('/:id/preview', (req, res, next) => {
  *     summary: Listar leads captados por la landing
  *     tags: [Landings]
  *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: integer
+ *       - $ref: '#/components/parameters/LandingId'
  *     responses:
  *       200:
  *         description: Lista de leads
@@ -197,12 +211,10 @@ router.get('/:id/preview', (req, res, next) => {
  *               type: array
  *               items:
  *                 $ref: '#/components/schemas/Lead'
+ *       400:
+ *         $ref: '#/components/responses/BadRequest'
  *       404:
- *         description: Landing no encontrada
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
+ *         $ref: '#/components/responses/NotFound'
  */
 router.get('/:id/leads', (req, res, next) => {
   try {
@@ -217,14 +229,10 @@ router.get('/:id/leads', (req, res, next) => {
  * /api/landings/{id}/leads:
  *   post:
  *     summary: Registrar un lead en la landing
- *     description: Se usa para simular el envío del formulario de contacto de la landing.
+ *     description: Se usa para simular el envío del formulario de contacto de la landing. Nombre y email son obligatorios; el teléfono y el mensaje son opcionales.
  *     tags: [Landings]
  *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: integer
+ *       - $ref: '#/components/parameters/LandingId'
  *     requestBody:
  *       required: true
  *       content:
@@ -243,12 +251,10 @@ router.get('/:id/leads', (req, res, next) => {
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Lead'
+ *       400:
+ *         $ref: '#/components/responses/BadRequest'
  *       404:
- *         description: Landing no encontrada
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
+ *         $ref: '#/components/responses/NotFound'
  */
 router.post('/:id/leads', (req, res, next) => {
   try {

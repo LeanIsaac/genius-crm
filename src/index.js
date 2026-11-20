@@ -16,7 +16,49 @@ const swaggerSpec = swaggerJsdoc({
       version: '1.0.0',
       description: 'API para creación y gestión de landing pages de campañas de marketing. Genius Agency.'
     },
+    tags: [
+      { name: 'Templates', description: 'Templates disponibles para crear landings' },
+      { name: 'Landings', description: 'Landing pages de los clientes y los leads que captan' }
+    ],
     components: {
+      parameters: {
+        LandingId: {
+          in: 'path',
+          name: 'id',
+          required: true,
+          schema: { type: 'integer', minimum: 1 },
+          description: 'ID de la landing',
+          example: 3
+        },
+        ClientName: {
+          in: 'path',
+          name: 'client',
+          required: true,
+          schema: { type: 'string' },
+          description: 'Nombre del cliente (no distingue mayúsculas de minúsculas)',
+          example: 'SuenoSimple'
+        }
+      },
+      responses: {
+        BadRequest: {
+          description: 'Request inválido (parámetro o body con datos faltantes o con formato incorrecto)',
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/Error' },
+              example: { error: 'name is required and must be a non-empty string' }
+            }
+          }
+        },
+        NotFound: {
+          description: 'Landing no encontrada',
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/Error' },
+              example: { error: 'Landing not found: 99' }
+            }
+          }
+        }
+      },
       schemas: {
         Template: {
           type: 'object',
@@ -36,8 +78,12 @@ const swaggerSpec = swaggerJsdoc({
             name: { type: 'string', example: 'Hot Sale 2026 - SuenoSimple' },
             client: { type: 'string', example: 'SuenoSimple' },
             status: { type: 'string', enum: ['draft', 'active', 'inactive'], example: 'active' },
-            fields: { type: 'object', additionalProperties: true },
-            leadCount: { type: 'integer', example: 3 },
+            fields: {
+              type: 'object',
+              additionalProperties: true,
+              description: 'Valores de los campos del template (clave: nombre del campo)'
+            },
+            leadCount: { type: 'integer', example: 3, description: 'Cantidad de leads captados por la landing' },
             createdAt: { type: 'string', format: 'date-time' }
           }
         },
@@ -45,10 +91,14 @@ const swaggerSpec = swaggerJsdoc({
           type: 'object',
           required: ['templateId', 'name', 'client', 'fields'],
           properties: {
-            templateId: { type: 'integer', example: 1 },
-            name: { type: 'string', example: 'Hot Sale 2026 - SuenoSimple' },
-            client: { type: 'string', example: 'SuenoSimple' },
-            fields: { type: 'object', additionalProperties: true }
+            templateId: { type: 'integer', minimum: 1, example: 1, description: 'ID del template a usar' },
+            name: { type: 'string', example: 'Hot Sale 2026 - SuenoSimple', description: 'Nombre interno de la landing' },
+            client: { type: 'string', example: 'SuenoSimple', description: 'Nombre del cliente' },
+            fields: {
+              type: 'object',
+              additionalProperties: true,
+              description: 'Debe incluir los requiredFields del template. Los valores pueden ser string, número, booleano o null. Los campos cuyo nombre termina en "Url" deben ser URLs http(s).'
+            }
           }
         },
         Lead: {
@@ -58,7 +108,7 @@ const swaggerSpec = swaggerJsdoc({
             landingId: { type: 'integer', example: 1 },
             name: { type: 'string', example: 'Maria Gomez' },
             email: { type: 'string', format: 'email', example: 'maria@gmail.com' },
-            phone: { type: 'string', example: '1134567890' },
+            phone: { type: 'string', nullable: true, example: '1134567890' },
             message: { type: 'string', nullable: true },
             createdAt: { type: 'string', format: 'date-time' }
           }
@@ -69,14 +119,19 @@ const swaggerSpec = swaggerJsdoc({
           properties: {
             name: { type: 'string', example: 'Maria Gomez' },
             email: { type: 'string', format: 'email', example: 'maria@gmail.com' },
-            phone: { type: 'string', example: '1134567890', nullable: true },
-            message: { type: 'string', nullable: true }
+            phone: {
+              type: 'string',
+              example: '1134567890',
+              nullable: true,
+              description: 'Opcional. Solo dígitos, espacios, +, -, ( ), entre 6 y 20 caracteres.'
+            },
+            message: { type: 'string', nullable: true, description: 'Opcional.' }
           }
         },
         Error: {
           type: 'object',
           properties: {
-            error: { type: 'string' }
+            error: { type: 'string', example: 'Landing not found: 99' }
           }
         }
       }
@@ -90,6 +145,13 @@ app.get('/openapi.json', (req, res) => res.json(swaggerSpec))
 
 app.use('/api/templates', templateRoutes)
 app.use('/api/landings', landingRoutes)
+
+
+app.use((req, res, next) => {
+  const err = new Error(`Route not found: ${req.method} ${req.originalUrl}`)
+  err.statusCode = 404
+  next(err)
+})
 
 app.use(errorHandler)
 
